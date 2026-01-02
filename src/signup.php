@@ -1,4 +1,47 @@
+<?php
+require_once 'db.php';
+
+$error = '';
+$success = '';
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $firstName = trim($_POST['first_name']);
+    $lastName = trim($_POST['last_name']);
+    $email = trim($_POST['email']);
+    $password = $_POST['password'];
+    $confirmPassword = $_POST['confirm_password'];
+
+    if (empty($firstName) || empty($lastName) || empty($email) || empty($password)) {
+        $error = "All fields are required.";
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = "Invalid email format.";
+    } elseif ($password !== $confirmPassword) {
+        $error = "Passwords do not match.";
+    } elseif (strlen($password) < 8) {
+        $error = "Password must be at least 8 characters.";
+    } else {
+        // Check if email already exists
+        $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+        $stmt->execute([$email]);
+        if ($stmt->rowCount() > 0) {
+            $error = "Email already registered.";
+        } else {
+            // Insert new user
+            $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+            $stmt = $pdo->prepare("INSERT INTO users (first_name, last_name, email, password, role) VALUES (?, ?, ?, ?, 'student')");
+            if ($stmt->execute([$firstName, $lastName, $email, $hashedPassword])) {
+                // Redirect to login page
+                 header("Location: login.php?success=created");
+                 exit();
+            } else {
+                $error = "Registration failed. Please try again.";
+            }
+        }
+    }
+}
+?>
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -139,28 +182,31 @@
                 <a href="index.php" class="brand-logo"><i class="fas fa-h-square me-2"></i>Hikmah</a>
                 <h2 class="fw-bold text-dark">Create Account</h2>
                 <p class="text-muted">Already have an account? <a href="login.php" class="text-success fw-bold text-decoration-none">Log In</a></p>
+                <?php if ($error): ?>
+                    <div class="alert alert-danger py-2 small"><?php echo $error; ?></div>
+                <?php endif; ?>
             </div>
 
-            <form action="student-dashboard.php" method="POST"> <div class="row g-2 mb-3">
+            <form action="signup.php" method="POST"> <div class="row g-2 mb-3">
                     <div class="col-6">
                         <label class="form-label small fw-bold text-muted">First Name</label>
-                        <input type="text" class="form-control" placeholder="Ahmed" required>
+                        <input type="text" name="first_name" class="form-control" placeholder="Ahmed" required value="<?php echo isset($firstName) ? htmlspecialchars($firstName) : ''; ?>">
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-bold text-muted">Last Name</label>
-                        <input type="text" class="form-control" placeholder="Ali" required>
+                        <input type="text" name="last_name" class="form-control" placeholder="Ali" required value="<?php echo isset($lastName) ? htmlspecialchars($lastName) : ''; ?>">
                     </div>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-muted">Email Address</label>
-                    <input type="email" class="form-control" placeholder="parent@example.com" required>
+                    <input type="email" name="email" class="form-control" placeholder="parent@example.com" required value="<?php echo isset($email) ? htmlspecialchars($email) : ''; ?>">
                 </div>
                 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-muted">Password</label>
                     <div class="input-group">
-                        <input type="password" class="form-control" id="password" placeholder="Min. 8 characters" required style="border-right: none;">
+                        <input type="password" name="password" class="form-control" id="password" placeholder="Min. 8 characters" required style="border-right: none;">
                         <span class="input-group-text bg-white border-start-0" style="border-color: #eee;">
                             <i class="far fa-eye text-muted cursor-pointer" id="togglePassword" style="cursor: pointer;"></i>
                         </span>
@@ -169,7 +215,7 @@
 
                 <div class="mb-3">
                     <label class="form-label small fw-bold text-muted">Confirm Password</label>
-                    <input type="password" class="form-control" placeholder="Re-enter password" required>
+                    <input type="password" name="confirm_password" class="form-control" placeholder="Re-enter password" required>
                 </div>
 
                 <div class="form-check mb-4">
@@ -182,7 +228,7 @@
                 <button type="submit" class="btn-signup">Create Free Account</button>
             </form>
 
-            <div class="divider"><span>OR SIGN UP WITH</span></div>
+            <!-- <div class="divider"><span>OR SIGN UP WITH</span></div>
 
             <div class="d-flex justify-content-center gap-3">
                 <button class="btn btn-outline-light border text-dark shadow-sm px-4">
@@ -194,7 +240,7 @@
                 <button class="btn btn-outline-light border text-dark shadow-sm px-4">
                     <i class="fab fa-apple fa-lg"></i>
                 </button>
-            </div>
+            </div> -->
 
         </div>
     </div>

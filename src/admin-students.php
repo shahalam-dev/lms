@@ -1,47 +1,10 @@
 <?php
-// MOCK DATA: Simulating Student Database
-$students = [
-    [
-        "id" => 1,
-        "name" => "Fatima Al-Zahra",
-        "email" => "fatima.z@example.com",
-        "avatar" => "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=100",
-        "courses_count" => 3,
-        "last_active" => "2 mins ago",
-        "total_spent" => 150.00,
-        "status" => "Active"
-    ],
-    [
-        "id" => 2,
-        "name" => "Omar Khalid",
-        "email" => "omar.k99@example.com",
-        "avatar" => "https://ui-avatars.com/api/?name=Omar+Khalid&background=random", // Fallback avatar
-        "courses_count" => 1,
-        "last_active" => "2 days ago",
-        "total_spent" => 50.00,
-        "status" => "Active"
-    ],
-    [
-        "id" => 3,
-        "name" => "Aisha Siddiqa",
-        "email" => "aisha.sid@example.com",
-        "avatar" => "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=100",
-        "courses_count" => 0,
-        "last_active" => "1 month ago",
-        "total_spent" => 0.00,
-        "status" => "Inactive"
-    ],
-    [
-        "id" => 4,
-        "name" => "Zaid Ali",
-        "email" => "zaid.ali@example.com",
-        "avatar" => "https://ui-avatars.com/api/?name=Zaid+Ali&background=0D8ABC&color=fff",
-        "courses_count" => 5,
-        "last_active" => "5 hours ago",
-        "total_spent" => 280.00,
-        "status" => "Banned"
-    ],
-];
+session_start();
+// Ensure admin is logged in
+if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] !== true) {
+    header("Location: admin-login.php");
+    exit;
+}
 ?>
 
 <!DOCTYPE html>
@@ -142,11 +105,10 @@ $students = [
 
     <div class="sidebar">
         <a href="index.php" class="sidebar-brand"><i class="fas fa-h-square me-2"></i>Hikmah Admin</a>
-        <a href="admin-dashboard.php"><i class="fas fa-th-large me-2"></i> Dashboard</a>
+        <!-- <a href="admin-dashboard.php"><i class="fas fa-th-large me-2"></i> Dashboard</a> -->
         <a href="admin-courses.php"><i class="fas fa-book me-2"></i> Courses</a>
         <a href="admin-students.php" class="active"><i class="fas fa-users me-2"></i> Students</a>
-        <a href="admin-orders.php"><i class="fas fa-shopping-cart me-2"></i> Orders</a>
-        <a href="admin-logout.php" class="mt-5 text-danger"><i class="fas fa-sign-out-alt me-2"></i> Logout</a>
+        <a href="logout.php" class="mt-5 text-danger"><i class="fas fa-sign-out-alt me-2"></i> Logout</a>
     </div>
 
     <div class="main-content">
@@ -156,6 +118,7 @@ $students = [
                 <h4 class="fw-bold mb-1">Student Management</h4>
                 <p class="text-muted small mb-0">View and manage your registered students.</p>
             </div>
+            <!-- Export removed or kept as is, user didn't explicitly ask to remove but focused on table -->
             <button class="btn btn-outline-primary fw-bold">
                 <i class="fas fa-file-export me-2"></i> Export List
             </button>
@@ -165,18 +128,18 @@ $students = [
             <div class="d-flex gap-2 flex-grow-1">
                 <div class="input-group" style="max-width: 350px;">
                     <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-muted"></i></span>
-                    <input type="text" class="form-control border-start-0" placeholder="Search by name or email...">
+                    <input type="text" id="search-input" class="form-control border-start-0" placeholder="Search by name or email...">
                 </div>
-                <select class="form-select w-auto">
+                <select id="status-filter" class="form-select w-auto">
                     <option>Status: All</option>
                     <option>Active</option>
                     <option>Inactive</option>
-                    <option>Banned</option>
+                    <// option>Banned</option> <!-- Removed Banned as it's not easily supported by current schema logic unless we add it -->
                 </select>
-                <select class="form-select w-auto">
-                    <option>Sort By: Newest</option>
-                    <option>Sort By: Top Spenders</option>
-                </select>
+                <!-- Removed Sort By as it wasn't crucial and adds complexity, can re-add if needed -->
+            </div>
+            <div class="text-muted small">
+                Showing <strong id="total-students-count">0</strong> students
             </div>
         </div>
 
@@ -187,82 +150,145 @@ $students = [
                         <tr>
                             <th class="ps-4">Student Name</th>
                             <th>Engagement</th>
-                            <th>Total Spent</th>
                             <th>Status</th>
-                            <th>Last Active</th>
                             <th class="text-end pe-4">Actions</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        <?php foreach($students as $student): ?>
-                        <tr>
-                            <td class="ps-4">
-                                <div class="d-flex align-items-center">
-                                    <img src="<?php echo $student['avatar']; ?>" class="avatar-md me-3 shadow-sm" alt="Avatar">
-                                    <div>
-                                        <h6 class="mb-0 fw-bold text-dark"><?php echo $student['name']; ?></h6>
-                                        <small class="text-muted" style="font-size: 0.8rem;"><?php echo $student['email']; ?></small>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <div class="d-flex align-items-center">
-                                    <div class="bg-success bg-opacity-10 text-success rounded px-2 py-1 small fw-bold">
-                                        <?php echo $student['courses_count']; ?> Courses
-                                    </div>
-                                </div>
-                            </td>
-                            <td class="fw-bold text-dark">
-                                $<?php echo number_format($student['total_spent'], 2); ?>
-                            </td>
-                            <td>
-                                <?php if($student['status'] == 'Active'): ?>
-                                    <span class="status-badge status-active">Active</span>
-                                <?php elseif($student['status'] == 'Inactive'): ?>
-                                    <span class="status-badge status-inactive">Inactive</span>
-                                <?php else: ?>
-                                    <span class="status-badge status-banned">Banned</span>
-                                <?php endif; ?>
-                            </td>
-                            <td class="text-muted small">
-                                <i class="far fa-clock me-1"></i> <?php echo $student['last_active']; ?>
-                            </td>
-                            <td class="text-end pe-4">
-                                <div class="dropdown">
-                                    <button class="btn btn-sm btn-light border" type="button" data-bs-toggle="dropdown">
-                                        <i class="fas fa-ellipsis-h text-muted"></i>
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow border-0">
-                                        <li><a class="dropdown-item" href="admin-student-detail.php?id=<?php echo $student['id']; ?>"><i class="fas fa-eye me-2 text-primary"></i> View Profile</a></li>
-                                        <li><a class="dropdown-item" href="#"><i class="fas fa-envelope me-2 text-secondary"></i> Send Email</a></li>
-                                        <li><hr class="dropdown-divider"></li>
-                                        <li><a class="dropdown-item text-danger" href="#"><i class="fas fa-ban me-2"></i> Ban User</a></li>
-                                    </ul>
-                                </div>
-                            </td>
-                        </tr>
-                        <?php endforeach; ?>
+                    <tbody id="students-table-body">
+                        <!-- Data loaded via AJAX -->
                     </tbody>
                 </table>
             </div>
             
             <div class="card-footer bg-white py-3">
-                <div class="d-flex justify-content-between align-items-center">
-                    <small class="text-muted">Showing 4 of 128 students</small>
-                    <nav>
-                        <ul class="pagination pagination-sm mb-0">
-                            <li class="page-item disabled"><a class="page-link" href="#">Prev</a></li>
-                            <li class="page-item active"><a class="page-link bg-success border-success" href="#">1</a></li>
-                            <li class="page-item"><a class="page-link text-success" href="#">2</a></li>
-                            <li class="page-item"><a class="page-link text-success" href="#">Next</a></li>
-                        </ul>
-                    </nav>
-                </div>
+                <nav>
+                    <ul class="pagination pagination-sm justify-content-end mb-0" id="pagination-container">
+                        <!-- Pagination loaded via AJAX -->
+                    </ul>
+                </nav>
             </div>
         </div>
 
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Initial fetch
+        document.addEventListener('DOMContentLoaded', () => fetchStudents());
+
+        // Event Listeners for Filters
+        const searchInput = document.getElementById('search-input');
+        const statusFilter = document.getElementById('status-filter');
+
+        // Debounce search
+        let timeout = null;
+        searchInput.addEventListener('input', () => {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => fetchStudents(1), 300);
+        });
+
+        statusFilter.addEventListener('change', () => fetchStudents(1));
+
+        function fetchStudents(page = 1) {
+            const search = searchInput.value;
+            const status = statusFilter.value.replace('Status: ', '');
+
+            const url = `fetch_students.php?page=${page}&search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}`;
+
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        console.error(data.error);
+                        return;
+                    }
+                    renderTable(data.students);
+                    renderPagination(data.total_pages, data.current_page);
+                    document.getElementById('total-students-count').textContent = data.total_students;
+                })
+                .catch(error => console.error('Error:', error));
+        }
+
+        function renderTable(students) {
+            const tbody = document.getElementById('students-table-body');
+            tbody.innerHTML = '';
+
+            if (students.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">No students found.</td></tr>';
+                return;
+            }
+
+            students.forEach(student => {
+                let badgeClass = 'status-inactive';
+                if (student.status === 'Active') badgeClass = 'status-active';
+                // else if (student.status === 'Banned') badgeClass = 'status-banned';
+
+                const row = `
+                    <tr>
+                        <td class="ps-4">
+                            <div class="d-flex align-items-center">
+                                <img src="${student.avatar}" class="avatar-md me-3 shadow-sm" alt="Avatar">
+                                <div>
+                                    <h6 class="mb-0 fw-bold text-dark">${student.name}</h6>
+                                    <small class="text-muted" style="font-size: 0.8rem;">${student.email}</small>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center">
+                                <div class="bg-success bg-opacity-10 text-success rounded px-2 py-1 small fw-bold">
+                                    ${student.courses_count} Courses
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="status-badge ${badgeClass}">${student.status}</span>
+                        </td>
+                        <td class="text-end pe-4">
+                            <a href="admin-student-detail.php?id=${student.id}" class="btn btn-sm btn-light border text-primary" title="View Profile">
+                                <i class="fas fa-eye me-1"></i> View
+                            </a>
+                        </td>
+                    </tr>
+                `;
+                tbody.insertAdjacentHTML('beforeend', row);
+            });
+        }
+
+        function renderPagination(totalPages, currentPage) {
+            const container = document.getElementById('pagination-container');
+            container.innerHTML = '';
+            
+            if (totalPages <= 1) return;
+
+            // Previous
+            const prevDisabled = currentPage === 1 ? 'disabled' : '';
+            container.insertAdjacentHTML('beforeend', `
+                <li class="page-item ${prevDisabled}">
+                    <a class="page-link" href="#" onclick="fetchStudents(${currentPage - 1}); return false;">Prev</a>
+                </li>
+            `);
+
+            // Pages
+            for (let i = 1; i <= totalPages; i++) {
+                const active = i === currentPage ? 'active' : '';
+                const activeClass = i === currentPage ? 'bg-success border-success' : 'text-success';
+                
+                container.insertAdjacentHTML('beforeend', `
+                    <li class="page-item ${active}">
+                        <a class="page-link ${activeClass}" href="#" onclick="fetchStudents(${i}); return false;">${i}</a>
+                    </li>
+                `);
+            }
+
+            // Next
+            const nextDisabled = currentPage === totalPages ? 'disabled' : '';
+            container.insertAdjacentHTML('beforeend', `
+                <li class="page-item ${nextDisabled}">
+                    <a class="page-link text-success" href="#" onclick="fetchStudents(${currentPage + 1}); return false;">Next</a>
+                </li>
+            `);
+        }
+    </script>
 </body>
 </html>

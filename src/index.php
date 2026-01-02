@@ -1,51 +1,64 @@
 <?php
-// MOCK DATA: Simulating a database of courses
-$courses = [
-    [
-        "title" => "Learning Arabic",
-        "image" => "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&q=80&w=400",
-        "price" => 50,
-        "desc" => "Familiarize children with the Quran through selected verses, stories, and lessons about...",
-        "color" => "success" // Used for button variation if needed
-    ],
-    [
-        "title" => "Drawing for Children",
-        "image" => "https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&q=80&w=400",
-        "price" => 80,
-        "desc" => "Familiarize children with art through selected paintings, drawing, and lessons about...",
-        "color" => "success"
-    ],
-    [
-        "title" => "Quran Recitation",
-        "image" => "https://images.unsplash.com/photo-1584819762605-0205eeeb3343?auto=format&fit=crop&q=80&w=400",
-        "price" => 50,
-        "desc" => "Familiarize children with the Quran through selected verses, stories, and lessons about...",
-        "color" => "success"
-    ],
-    [
-        "title" => "Arabic Letter Writing",
-        "image" => "https://images.unsplash.com/photo-1507914372915-492546993ca7?auto=format&fit=crop&q=80&w=400",
-        "price" => 90,
-        "desc" => "Familiarize children with the Quran through selected verses, stories, and lessons about...",
-        "color" => "success"
-    ],
-    [
-        "title" => "Islamic History",
-        "image" => "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&q=80&w=400",
-        "price" => 60,
-        "desc" => "Familiarize children with history through selected verses, stories, and lessons about...",
-        "color" => "success"
-    ],
-    [
-        "title" => "Islamic Science",
-        "image" => "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&q=80&w=400",
-        "price" => 50,
-        "desc" => "Familiarize children with science through selected verses, stories, and lessons about...",
-        "color" => "success"
-    ],
-];
-// Duplicate array to fill the grid like the screenshot
-$all_courses = array_merge($courses, $courses); 
+session_start();
+require_once 'db.php';
+
+// Pagination Config
+$limit = 6;
+$page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
+if ($page < 1) $page = 1;
+$offset = ($page - 1) * $limit;
+
+// Filter Config
+$categoryFilter = isset($_GET['category']) ? trim($_GET['category']) : '';
+
+// Fetch User's Enrollments
+$enrolled_course_ids = [];
+if (isset($_SESSION['user_id'])) {
+    $stmtEnroll = $pdo->prepare("SELECT course_id FROM enrollments WHERE student_id = ?");
+    $stmtEnroll->execute([$_SESSION['user_id']]);
+    $enrolled_course_ids = $stmtEnroll->fetchAll(PDO::FETCH_COLUMN);
+}
+
+try {
+    // 0. Fetch Categories
+    $stmtCats = $pdo->prepare("SELECT DISTINCT category FROM courses WHERE status = 'active' AND category IS NOT NULL AND category != '' ORDER BY category ASC");
+    $stmtCats->execute();
+    $categories = $stmtCats->fetchAll(PDO::FETCH_COLUMN);
+
+    // 1. Get Total Active Courses (with Filter)
+    $countSql = "SELECT COUNT(*) FROM courses WHERE status = 'active'";
+    $countParams = [];
+    
+    if ($categoryFilter) {
+        $countSql .= " AND category = ?";
+        $countParams[] = $categoryFilter;
+    }
+    
+    $stmtCount = $pdo->prepare($countSql);
+    $stmtCount->execute($countParams);
+    $total_courses = $stmtCount->fetchColumn();
+    $total_pages = ceil($total_courses / $limit);
+
+    // 2. Fetch Requests Courses (with Filter)
+    $sql = "SELECT * FROM courses WHERE status = 'active'";
+    if ($categoryFilter) {
+        $sql .= " AND category = :category";
+    }
+    $sql .= " ORDER BY created_at DESC LIMIT :limit OFFSET :offset";
+
+    $stmt = $pdo->prepare($sql);
+    
+    if ($categoryFilter) {
+        $stmt->bindValue(':category', $categoryFilter);
+    }
+    $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+    $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+    $stmt->execute();
+    $courses = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+} catch (PDOException $e) {
+    die("Error loading courses: " . $e->getMessage());
+}
 ?>
 
 <!DOCTYPE html>
@@ -137,17 +150,8 @@ $all_courses = array_merge($courses, $courses);
             height: 100%;
             object-fit: cover;
         }
-        .price-badge {
-            position: absolute;
-            bottom: 10px;
-            right: 10px;
-            background-color: var(--primary-green);
-            color: white;
-            padding: 5px 12px;
-            border-radius: 50px;
-            font-weight: bold;
-            font-size: 0.9rem;
-        }
+        /* Price badge removed as per request/removal of price field */
+        
         .card-body h5 {
             font-weight: 700;
             font-size: 1.1rem;
@@ -156,6 +160,11 @@ $all_courses = array_merge($courses, $courses);
             font-size: 0.85rem;
             color: #666;
             line-height: 1.5;
+            height: 4.5em; /* Limit to ~3 lines visually */
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
         }
         .meta-info {
             font-size: 0.75rem;
@@ -196,11 +205,21 @@ $all_courses = array_merge($courses, $courses);
             justify-content: center;
             color: #555;
             margin: 0 5px;
+            text-decoration: none;
+            transition: 0.2s;
+        }
+        .pagination-area .btn-circle:hover {
+            background-color: #eee;
+            color: #333;
         }
         .pagination-area .btn-circle.active {
             background-color: var(--primary-green);
             color: white;
             border-color: var(--primary-green);
+        }
+        .pagination-area .btn-circle.disabled {
+            opacity: 0.5;
+            pointer-events: none;
         }
 
         /* Footer */
@@ -273,19 +292,22 @@ $all_courses = array_merge($courses, $courses);
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav mx-auto">
-                    <li class="nav-item"><a class="nav-link" href="#">Home</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#">Courses <i class="fas fa-chevron-down ms-1" style="font-size:10px;"></i></a></li>
-                    <li class="nav-item"><a class="nav-link" href="#">Store</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#">Blog</a></li>
-                    <li class="nav-item"><a class="nav-link" href="#">Components</a></li>
-                </ul>
-                <div class="d-flex align-items-center">
-                    <a href="#" class="text-dark me-4 position-relative">
-                        <i class="fas fa-shopping-cart fa-lg"></i>
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-success" style="font-size: 0.6rem;">0</span>
-                    </a>
-                    <a href="#" class="btn btn-create-account">Create an account</a>
+                <!-- Navigation Links Removed as per request -->
+                <div class="d-flex align-items-center ms-auto">
+                    <?php if(isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
+                        <a href="admin-courses.php" class="text-dark me-4 text-decoration-none" title="Dashboard">
+                            <i class="fas fa-th-large fa-lg"></i>
+                        </a>
+                    <?php else: ?>
+                        <a href="student-courses.php" class="text-dark me-4 text-decoration-none" title="My Courses">
+                            <i class="fas fa-book-reader fa-lg"></i>
+                        </a>
+                    <?php endif; ?>
+                    <?php if(isset($_SESSION['user_id'])): ?>
+                        <a href="logout.php" class="btn btn-outline-danger fw-bold">Logout</a>
+                    <?php else: ?>
+                        <a href="login.php" class="btn btn-create-account">Login / Sign Up</a>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -300,15 +322,22 @@ $all_courses = array_merge($courses, $courses);
             </div>
 
             <h2 class="fw-bold mb-2">Our Courses</h2>
-            <p class="text-muted mb-4">You can start learning these courses and get certified within a days.</p>
+            <p class="text-muted mb-4">You can start learning these courses and get certified.</p>
 
             <div class="d-flex flex-wrap gap-2 mb-4">
-                <button class="filter-btn active px-3 py-2">All Courses</button>
-                <button class="filter-btn px-3 py-2">Learning Arabic</button>
-                <button class="filter-btn px-3 py-2">Islamic Science</button>
-                <button class="filter-btn px-3 py-2">Quranic Adventures</button>
-                <button class="filter-btn px-3 py-2">Life of Prophets</button>
-                <button class="filter-btn px-3 py-2">Islamic History</button>
+                <a href="index.php" class="text-decoration-none">
+                    <button class="filter-btn px-3 py-2 <?php echo empty($categoryFilter) ? 'active' : ''; ?>">All Courses</button>
+                </a>
+                
+                <?php foreach($categories as $cat): ?>
+                    <?php 
+                        $isActive = ($categoryFilter === $cat) ? 'active' : ''; 
+                        $url = "index.php?category=" . urlencode($cat);
+                    ?>
+                    <a href="<?php echo $url; ?>" class="text-decoration-none">
+                        <button class="filter-btn px-3 py-2 <?php echo $isActive; ?>"><?php echo htmlspecialchars($cat); ?></button>
+                    </a>
+                <?php endforeach; ?>
             </div>
         </div>
     </section>
@@ -316,54 +345,98 @@ $all_courses = array_merge($courses, $courses);
     <section class="py-5">
         <div class="container">
             <div class="row g-4">
-                <?php foreach($all_courses as $index => $course): ?>
-                <div class="col-md-6 col-lg-4">
-                    <div class="course-card">
-                        <div class="card-img-top-wrapper">
-                            <img src="<?php echo $course['image']; ?>" class="card-img-top" alt="<?php echo $course['title']; ?>">
-                            <span class="price-badge">$<?php echo $course['price']; ?></span>
-                        </div>
-                        <div class="card-body p-4">
-                            <h5 class="card-title mb-2"><?php echo $course['title']; ?></h5>
-                            <p class="card-desc mb-4"><?php echo $course['desc']; ?></p>
-                            
-                            <div class="row mb-4">
-                                <div class="col-4 border-end">
-                                    <span class="meta-label">Age</span>
-                                    <span class="meta-info">3-5 Years</span>
-                                </div>
-                                <div class="col-4 border-end text-center">
-                                    <span class="meta-label">Time</span>
-                                    <span class="meta-info">8-10 PM</span>
-                                </div>
-                                <div class="col-4 text-end">
-                                    <span class="meta-label">Capacity</span>
-                                    <span class="meta-info">30 Kids</span>
-                                </div>
+                
+                <?php if (count($courses) > 0): ?>
+                    <?php foreach($courses as $course): ?>
+                    <div class="col-md-6 col-lg-4">
+                        <div class="course-card">
+                            <div class="card-img-top-wrapper">
+                                <?php 
+                                    $img = $course['thumbnail_url'] ? htmlspecialchars($course['thumbnail_url']) : 'https://via.placeholder.com/400x250?text=No+Image';
+                                ?>
+                                <img src="<?php echo $img; ?>" class="card-img-top" alt="<?php echo htmlspecialchars($course['title']); ?>">
                             </div>
-                            
-                            <hr class="text-muted opacity-25">
-                            
-                            <button class="btn btn-purchase">
-                                <i class="fas fa-shopping-cart me-2"></i> Purchase Course
-                            </button>
+                            <div class="card-body p-4">
+                                <h5 class="card-title mb-2"><?php echo htmlspecialchars($course['title']); ?></h5>
+                                <p class="card-desc mb-4"><?php echo htmlspecialchars($course['short_description']); ?></p>
+                                
+                                <div class="row mb-4">
+                                    <div class="col-4 border-end">
+                                        <span class="meta-label">Level</span>
+                                        <span class="meta-info"><?php echo htmlspecialchars($course['level']); ?></span>
+                                    </div>
+                                    <div class="col-4 border-end text-center">
+                                        <span class="meta-label">Category</span>
+                                        <span class="meta-info"><?php echo htmlspecialchars($course['category']); ?></span>
+                                    </div>
+                                    <div class="col-4 text-end">
+                                        <span class="meta-label">Status</span>
+                                        <span class="meta-info text-success">Active</span>
+                                    </div>
+                                </div>
+                                
+                                <hr class="text-muted opacity-25">
+                                
+                                <?php if (in_array($course['id'], $enrolled_course_ids)): ?>
+                                    <button class="btn btn-secondary d-block w-100 text-center text-white cursor-default" disabled style="opacity: 0.8;">
+                                        <i class="fas fa-check-circle me-2"></i> Enrolled
+                                    </button>
+                                <?php else: ?>
+                                    <a href="enroll.php?id=<?php echo $course['id']; ?>" class="btn btn-purchase d-block text-center text-decoration-none">
+                                        <i class="fas fa-user-plus me-2"></i> Enroll Now
+                                    </a>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     </div>
-                </div>
-                <?php endforeach; ?>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <div class="col-12 text-center py-5">
+                        <h4 class="text-muted">No active courses found.</h4>
+                        <p>Please come back later!</p>
+                    </div>
+                <?php endif; ?>
+
             </div>
 
+            <!-- Pagination -->
+            <?php if ($total_pages > 1): ?>
             <div class="pagination-area text-center mt-5">
-                <a href="#" class="btn btn-circle"><i class="fas fa-arrow-left"></i></a>
-                <span class="mx-3 fw-bold text-muted">1 / 15</span>
-                <a href="#" class="btn btn-circle active"><i class="fas fa-arrow-right"></i></a>
+                
+                <?php 
+                    $catParam = $categoryFilter ? '&category=' . urlencode($categoryFilter) : '';
+                ?>
+
+                <!-- Prev -->
+                <?php if ($page > 1): ?>
+                    <a href="?page=<?php echo $page - 1; ?><?php echo $catParam; ?>" class="btn btn-circle"><i class="fas fa-arrow-left"></i></a>
+                <?php else: ?>
+                    <a href="#" class="btn btn-circle disabled"><i class="fas fa-arrow-left"></i></a>
+                <?php endif; ?>
+
+                <!-- Page Numbers -->
+                <?php for($i = 1; $i <= $total_pages; $i++): ?>
+                    <a href="?page=<?php echo $i; ?><?php echo $catParam; ?>" class="btn btn-circle <?php echo ($i == $page) ? 'active' : ''; ?>">
+                        <?php echo $i; ?>
+                    </a>
+                <?php endfor; ?>
+
+                <!-- Next -->
+                <?php if ($page < $total_pages): ?>
+                    <a href="?page=<?php echo $page + 1; ?><?php echo $catParam; ?>" class="btn btn-circle"><i class="fas fa-arrow-right"></i></a>
+                <?php else: ?>
+                    <a href="#" class="btn btn-circle disabled"><i class="fas fa-arrow-right"></i></a>
+                <?php endif; ?>
+
             </div>
+            <?php endif; ?>
+
         </div>
     </section>
 
     <footer>
         <div class="container">
-            <div class="row g-4">
+            <!-- <div class="row g-4">
                 <div class="col-lg-4 col-md-6">
                     <span class="footer-brand">Kid Learn</span>
                     <p class="small">KidLearn is an innovative and engaging educational platform designed to make learning fun and accessible for children.</p>
@@ -406,8 +479,8 @@ $all_courses = array_merge($courses, $courses);
                         <p><i class="fas fa-phone me-2 text-success"></i> +123 4567 890</p>
                     </div>
                 </div>
-            </div>
-            <hr class="border-secondary mt-5">
+            </div> -->
+            <!-- <hr class="border-secondary mt-5"> -->
             <div class="d-flex justify-content-between text-muted small flex-wrap">
                 <span>© 2024 KidLearn | Powered by ArtBits</span>
                 <div>

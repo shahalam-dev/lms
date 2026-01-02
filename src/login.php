@@ -1,4 +1,46 @@
+<?php
+session_start();
+require_once 'db.php';
+
+$error = '';
+$success = '';
+
+if (isset($_GET['success']) && $_GET['success'] == 'created') {
+    $success = "Account created successfully! Please log in.";
+}
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $email = trim($_POST['email']);
+    $password = $_POST['password'];
+
+    if (empty($email) || empty($password)) {
+        $error = "Please enter both email and password.";
+    } else {
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+
+        if ($user && password_verify($password, $user['password'])) {
+            // Login Success
+            $_SESSION['user_id'] = $user['id'];
+            $_SESSION['user_name'] = $user['first_name'] . ' ' . $user['last_name'];
+            $_SESSION['role'] = $user['role'];
+
+            if ($user['role'] === 'admin') {
+                $_SESSION['admin_logged_in'] = true;
+                header("Location: admin-courses.php");
+            } else {
+                header("Location: student-courses.php");
+            }
+            exit();
+        } else {
+            $error = "Invalid email or password.";
+        }
+    }
+}
+?>
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -71,41 +113,7 @@
             margin-bottom: 10px;
         }
 
-        .social-btn {
-            border: 1px solid #ddd;
-            background: white;
-            color: #555;
-            padding: 10px;
-            border-radius: 8px;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: 0.3s;
-            text-decoration: none;
-            width: 100%;
-            margin-bottom: 15px;
-        }
-        .social-btn:hover {
-            background-color: #f8f9fa;
-            border-color: #ccc;
-            color: #333;
-        }
 
-        .divider {
-            display: flex;
-            align-items: center;
-            text-align: center;
-            margin: 20px 0;
-            color: #999;
-            font-size: 0.85rem;
-        }
-        .divider::before, .divider::after {
-            content: '';
-            flex: 1;
-            border-bottom: 1px solid #eee;
-        }
-        .divider span { padding: 0 10px; }
 
         .form-control {
             padding: 12px;
@@ -153,27 +161,18 @@
             <div class="mb-4">
                 <a href="index.php" class="brand-logo"><i class="fas fa-h-square me-2"></i>Hikmah</a>
                 <h2 class="fw-bold text-dark">Log In</h2>
-                <p class="text-muted">Don't have an account? <a href="#" class="text-success fw-bold text-decoration-none">Sign Up</a></p>
+                <p class="text-muted">Don't have an account? <a href="signup.php" class="text-success fw-bold text-decoration-none">Sign Up</a></p>
+                <?php if ($error): ?>
+                    <div class="alert alert-danger py-2 small"><?php echo $error; ?></div>
+                <?php endif; ?>
+                <?php if ($success): ?>
+                    <div class="alert alert-success py-2 small"><?php echo $success; ?></div>
+                <?php endif; ?>
             </div>
 
-            <div class="row g-2">
-                <div class="col-6">
-                    <a href="#" class="social-btn">
-                        <img src="https://upload.wikimedia.org/wikipedia/commons/5/53/Google_%22G%22_Logo.svg" width="20" class="me-2" alt="Google"> Google
-                    </a>
-                </div>
-                <div class="col-6">
-                    <a href="#" class="social-btn">
-                        <i class="fab fa-facebook text-primary fa-lg me-2"></i> Facebook
-                    </a>
-                </div>
-            </div>
-
-            <div class="divider"><span>OR WITH EMAIL</span></div>
-
-            <form action="index.php" method="POST"> <div class="mb-3">
+            <form action="login.php" method="POST"> <div class="mb-3">
                     <label class="form-label small fw-bold text-muted">Email Address</label>
-                    <input type="email" class="form-control" placeholder="kid@example.com" required>
+                    <input type="email" name="email" class="form-control" placeholder="kid@example.com" required value="<?php echo isset($_POST['email']) ? htmlspecialchars($_POST['email']) : ''; ?>">
                 </div>
                 
                 <div class="mb-3">
@@ -182,7 +181,7 @@
                         <a href="#" class="small text-success text-decoration-none">Forgot?</a>
                     </div>
                     <div class="input-group">
-                        <input type="password" class="form-control" id="password" placeholder="Min. 8 characters" required style="border-right: none;">
+                        <input type="password" name="password" class="form-control" id="password" placeholder="Min. 8 characters" required style="border-right: none;">
                         <span class="input-group-text bg-white border-start-0" style="border-color: #eee;">
                             <i class="far fa-eye text-muted cursor-pointer" id="togglePassword" style="cursor: pointer;"></i>
                         </span>
@@ -196,4 +195,22 @@
                     </label>
                 </div>
 
-                <button type="submit" class="btn
+                <button type="submit" class="btn btn-login">Log In</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Password Toggle Script
+        const togglePassword = document.querySelector('#togglePassword');
+        const password = document.querySelector('#password');
+
+        togglePassword.addEventListener('click', function (e) {
+            const type = password.getAttribute('type') === 'password' ? 'text' : 'password';
+            password.setAttribute('type', type);
+            this.classList.toggle('fa-eye-slash');
+        });
+    </script>
+</body>
+</html>

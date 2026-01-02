@@ -1,26 +1,36 @@
 <?php
 session_start();
+require_once 'db.php';
 
-// MOCK AUTHENTICATION LOGIC
-// In a real app, you would check against a database (admin_users table)
 $error = '';
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    $email = $_POST['email'];
+    $email = trim($_POST['email']);
     $password = $_POST['password'];
 
-    // Hardcoded credentials for testing
-    // Username: admin@hikmah.com
-    // Password: admin123
-    if ($email === 'admin@hikmah.com' && $password === 'admin123') {
-        $_SESSION['admin_logged_in'] = true;
-        $_SESSION['admin_email'] = $email;
-        
-        // Redirect to the Dashboard we created earlier
-        header("Location: admin-dashboard.php");
-        exit;
+    if (empty($email) || empty($password)) {
+        $error = "Please enter both email and password.";
     } else {
-        $error = "Invalid email or password.";
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+
+        if ($user && password_verify($password, $user['password'])) {
+            // VERIFY ADMIN ROLE
+            if ($user['role'] === 'admin') {
+                $_SESSION['admin_logged_in'] = true;
+                $_SESSION['user_id'] = $user['id'];
+                $_SESSION['role'] = 'admin';
+                
+                header("Location: admin-dashboard.php");
+                exit;
+            } else {
+                // User exists but is NOT an admin
+                $error = "Access denied. Admin privileges required.";
+            }
+        } else {
+            $error = "Invalid email or password.";
+        }
     }
 }
 ?>

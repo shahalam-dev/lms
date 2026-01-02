@@ -1,44 +1,76 @@
 <?php
-// MOCK DATA: Specific Student Details
-$student = [
-    "id" => 1,
-    "name" => "Fatima Al-Zahra",
-    "email" => "fatima.z@example.com",
-    "phone" => "+1 (555) 123-4567",
-    "country" => "United Kingdom",
-    "join_date" => "Sep 15, 2023",
-    "avatar" => "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=300",
-    "status" => "Active",
-    "total_spent" => 150.00,
-    
-    // Nested data for Courses
-    "enrolled_courses" => [
-        [
-            "title" => "Learning Arabic for Beginners",
-            "progress" => 85, // Percent
-            "last_access" => "2 hours ago",
-            "status" => "In Progress"
-        ],
-        [
-            "title" => "Islamic History: The Golden Age",
-            "progress" => 10,
-            "last_access" => "5 days ago",
-            "status" => "Started"
-        ],
-        [
-            "title" => "Drawing for Children",
-            "progress" => 100,
-            "last_access" => "1 month ago",
-            "status" => "Completed"
-        ]
-    ],
+session_start();
+require_once 'db.php';
 
-    // Nested data for Orders
-    "orders" => [
-        ["id" => "#ORD-992", "date" => "Oct 20, 2023", "amount" => 50.00, "item" => "Learning Arabic", "status" => "Paid"],
-        ["id" => "#ORD-850", "date" => "Sep 15, 2023", "amount" => 100.00, "item" => "Bundle Pack", "status" => "Paid"],
-    ]
-];
+// Ensure admin is logged in
+if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] !== true) {
+    header("Location: admin-login.php");
+    exit;
+}
+
+$admin_id = $_SESSION['user_id'];
+$student_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+
+if ($student_id === 0) {
+    header("Location: admin-students.php");
+    exit;
+}
+
+// Fetch Student Basics
+try {
+    $stmt = $pdo->prepare("SELECT id, first_name, last_name, email, created_at FROM users WHERE id = :id AND role = 'student'");
+    $stmt->execute([':id' => $student_id]);
+    $student = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$student) {
+        // Student not found or not a student role
+         header("Location: admin-students.php");
+         exit;
+    }
+
+    // Fetch Enrolled Courses for this Instructor (Admin)
+    // We also calculate progress here.
+    // Total Lessons: Count of lessons in sections belonging to course
+    // Completed Lessons: Count of rows in course_progress for this enrollment
+    $courseSql = "
+        SELECT 
+            c.id as course_id, c.title, c.thumbnail_url,
+            e.id as enrollment_id, e.status as enrollment_status, e.enrolled_at,
+            (
+                SELECT COUNT(*) 
+                FROM course_lessons cl 
+                JOIN course_sections cs ON cl.section_id = cs.id 
+                WHERE cs.course_id = c.id
+            ) as total_lessons,
+            (
+                SELECT COUNT(*) 
+                FROM course_progress cp 
+                WHERE cp.enrollment_id = e.id
+            ) as completed_lessons
+        FROM enrollments e
+        JOIN courses c ON e.course_id = c.id
+        WHERE e.student_id = :student_id 
+        AND c.instructor_id = :instructor_id
+        ORDER BY e.enrolled_at DESC
+    ";
+
+    $stmtCourses = $pdo->prepare($courseSql);
+    $stmtCourses->execute([':student_id' => $student_id, ':instructor_id' => $admin_id]);
+    $courses = $stmtCourses->fetchAll(PDO::FETCH_ASSOC);
+
+    // Filter courses? No, query already filters by instructor.
+    // However, if the query returns empty, it means this student has no courses with this instructor.
+    // They might still be a valid student in the system (e.g. enrolled with others), 
+    // but for this view we only show what's relevant to this admin.
+
+} catch (PDOException $e) {
+    die("Database Error: " . $e->getMessage());
+}
+
+// Helper for avatar
+$fullName = $student['first_name'] . ' ' . $student['last_name'];
+$avatarUrl = "https://ui-avatars.com/api/?name=" . urlencode($fullName) . "&background=random";
+
 ?>
 
 <!DOCTYPE html>
@@ -132,21 +164,10 @@ $student = [
         .info-list i { width: 25px; color: #aaa; }
 
         /* Tabs & Right Content */
-        .nav-tabs .nav-link {
-            border: none;
-            color: #666;
-            font-weight: 600;
-            padding: 15px 20px;
-            background: transparent;
-        }
-        .nav-tabs .nav-link.active {
-            color: var(--primary-green);
-            border-bottom: 3px solid var(--primary-green);
-        }
-        .tab-content {
+        .content-card {
             background: white;
             padding: 30px;
-            border-radius: 0 12px 12px 12px;
+            border-radius: 12px;
             box-shadow: 0 2px 10px rgba(0,0,0,0.05);
             min-height: 400px;
         }
@@ -167,11 +188,10 @@ $student = [
 
     <div class="sidebar">
         <a href="index.php" class="sidebar-brand"><i class="fas fa-h-square me-2"></i>Hikmah Admin</a>
-        <a href="admin-dashboard.php"><i class="fas fa-th-large me-2"></i> Dashboard</a>
+        <!-- <a href="admin-dashboard.php"><i class="fas fa-th-large me-2"></i> Dashboard</a> -->
         <a href="admin-courses.php"><i class="fas fa-book me-2"></i> Courses</a>
         <a href="admin-students.php" class="active"><i class="fas fa-users me-2"></i> Students</a>
-        <a href="admin-orders.php"><i class="fas fa-shopping-cart me-2"></i> Orders</a>
-        <a href="admin-logout.php" class="mt-5 text-danger"><i class="fas fa-sign-out-alt me-2"></i> Logout</a>
+        <a href="logout.php" class="mt-5 text-danger"><i class="fas fa-sign-out-alt me-2"></i> Logout</a>
     </div>
 
     <div class="main-content">
@@ -200,37 +220,35 @@ $student = [
             
             <div class="col-lg-4">
                 <div class="profile-card">
-                    <img src="<?php echo $student['avatar']; ?>" class="profile-avatar shadow-sm" alt="Profile">
-                    <h5 class="fw-bold text-dark mb-1"><?php echo $student['name']; ?></h5>
-                    <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3 mb-3">Active Student</span>
+                    <img src="<?php echo $avatarUrl; ?>" class="profile-avatar shadow-sm" alt="Profile">
+                    <h5 class="fw-bold text-dark mb-1"><?php echo htmlspecialchars($fullName); ?></h5>
+                    <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-3 mb-3">Student</span>
                     
                     <ul class="list-unstyled info-list">
                         <li>
                             <span><i class="fas fa-envelope"></i> Email</span>
-                            <span class="text-dark fw-bold text-end small"><?php echo $student['email']; ?></span>
+                            <span class="text-dark fw-bold text-end small"><?php echo htmlspecialchars($student['email']); ?></span>
                         </li>
+                        <!-- 
                         <li>
                             <span><i class="fas fa-phone"></i> Phone</span>
-                            <span class="text-dark fw-bold"><?php echo $student['phone']; ?></span>
+                            <span class="text-dark fw-bold">N/A</span>
                         </li>
                         <li>
                             <span><i class="fas fa-map-marker-alt"></i> Country</span>
-                            <span class="text-dark fw-bold"><?php echo $student['country']; ?></span>
+                            <span class="text-dark fw-bold">N/A</span>
                         </li>
+                        -->
                         <li>
                             <span><i class="fas fa-calendar-alt"></i> Joined</span>
-                            <span class="text-dark fw-bold"><?php echo $student['join_date']; ?></span>
+                            <span class="text-dark fw-bold"><?php echo date('M d, Y', strtotime($student['created_at'])); ?></span>
                         </li>
                     </ul>
 
                     <div class="row mt-4 pt-3 border-top g-2">
-                        <div class="col-6 border-end">
-                            <h5 class="fw-bold mb-0 text-success"><?php echo count($student['enrolled_courses']); ?></h5>
-                            <small class="text-muted">Courses</small>
-                        </div>
-                        <div class="col-6">
-                            <h5 class="fw-bold mb-0 text-dark">$<?php echo $student['total_spent']; ?></h5>
-                            <small class="text-muted">Spent</small>
+                        <div class="col-12 text-center">
+                            <h5 class="fw-bold mb-0 text-success"><?php echo count($courses); ?></h5>
+                            <small class="text-muted">Enrolled Courses</small>
                         </div>
                     </div>
                     
@@ -241,112 +259,48 @@ $student = [
             </div>
 
             <div class="col-lg-8">
-                
-                <ul class="nav nav-tabs border-bottom-0 ms-2" id="myTab" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active" id="courses-tab" data-bs-toggle="tab" data-bs-target="#courses" type="button">Enrolled Courses</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="orders-tab" data-bs-toggle="tab" data-bs-target="#orders" type="button">Purchase History</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="settings-tab" data-bs-toggle="tab" data-bs-target="#settings" type="button">Edit Details</button>
-                    </li>
-                </ul>
-
-                <div class="tab-content" id="myTabContent">
+                <div class="content-card">
+                    <h5 class="fw-bold mb-4 text-dark">Course Progress</h5>
                     
-                    <div class="tab-pane fade show active" id="courses">
-                        <h6 class="fw-bold mb-4 text-muted">Course Progress</h6>
-                        
-                        <?php foreach($student['enrolled_courses'] as $course): ?>
+                    <?php if (empty($courses)): ?>
+                        <div class="text-center py-5 text-muted">
+                            <i class="fas fa-book-open fa-3x mb-3 opacity-25"></i>
+                            <p>This student is not enrolled in any of your courses.</p>
+                        </div>
+                    <?php else: ?>
+                        <?php foreach($courses as $course): 
+                            $total = $course['total_lessons'];
+                            $completed = $course['completed_lessons'];
+                            $percent = ($total > 0) ? round(($completed / $total) * 100) : 0;
+                            
+                            $statusLabel = ucfirst($course['enrollment_status']);
+                            if ($percent == 100) $statusLabel = 'Completed';
+                            elseif ($percent > 0 && $statusLabel == 'Active') $statusLabel = 'In Progress';
+                        ?>
                         <div class="course-row">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="fw-bold text-dark"><?php echo $course['title']; ?></span>
-                                <?php if($course['progress'] == 100): ?>
+                                <span class="fw-bold text-dark"><?php echo htmlspecialchars($course['title']); ?></span>
+                                <?php if($percent == 100): ?>
                                     <span class="badge bg-success"><i class="fas fa-check me-1"></i> Completed</span>
                                 <?php else: ?>
-                                    <span class="badge bg-light text-dark border"><?php echo $course['status']; ?></span>
+                                    <span class="badge bg-light text-dark border"><?php echo $statusLabel; ?></span>
                                 <?php endif; ?>
                             </div>
                             <div class="d-flex align-items-center gap-3">
                                 <div class="progress flex-grow-1">
-                                    <div class="progress-bar bg-success" role="progressbar" style="width: <?php echo $course['progress']; ?>%"></div>
+                                    <div class="progress-bar bg-success" role="progressbar" style="width: <?php echo $percent; ?>%"></div>
                                 </div>
-                                <span class="small fw-bold text-muted" style="width: 40px;"><?php echo $course['progress']; ?>%</span>
+                                <span class="small fw-bold text-muted" style="width: 40px;"><?php echo $percent; ?>%</span>
                             </div>
                             <div class="d-flex justify-content-between mt-2 small">
-                                <span class="text-muted">Last access: <?php echo $course['last_access']; ?></span>
-                                <?php if($course['progress'] == 100): ?>
-                                    <a href="#" class="text-success text-decoration-none"><i class="fas fa-certificate"></i> Download Certificate</a>
+                                <span class="text-muted">Enrolled: <?php echo date('M d, Y', strtotime($course['enrolled_at'])); ?></span>
+                                <?php if($percent == 100): ?>
+                                    <a href="#" class="text-success text-decoration-none"><i class="fas fa-certificate"></i> Certificate</a>
                                 <?php endif; ?>
                             </div>
                         </div>
                         <?php endforeach; ?>
-                    </div>
-
-                    <div class="tab-pane fade" id="orders">
-                        <h6 class="fw-bold mb-3 text-muted">Transactions</h6>
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle">
-                                <thead class="bg-light">
-                                    <tr>
-                                        <th>Order ID</th>
-                                        <th>Date</th>
-                                        <th>Item</th>
-                                        <th>Amount</th>
-                                        <th>Status</th>
-                                        <th>Invoice</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach($student['orders'] as $order): ?>
-                                    <tr>
-                                        <td class="fw-bold text-primary"><?php echo $order['id']; ?></td>
-                                        <td><?php echo $order['date']; ?></td>
-                                        <td><?php echo $order['item']; ?></td>
-                                        <td class="fw-bold">$<?php echo $order['amount']; ?></td>
-                                        <td><span class="badge bg-success bg-opacity-10 text-success">Paid</span></td>
-                                        <td>
-                                            <button class="btn btn-sm btn-light border"><i class="fas fa-download text-muted"></i></button>
-                                        </td>
-                                    </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div class="tab-pane fade" id="settings">
-                        <h6 class="fw-bold mb-4 text-muted">Update Personal Information</h6>
-                        <form>
-                            <div class="row g-3">
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Full Name</label>
-                                    <input type="text" class="form-control" value="<?php echo $student['name']; ?>">
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label small fw-bold">Phone Number</label>
-                                    <input type="text" class="form-control" value="<?php echo $student['phone']; ?>">
-                                </div>
-                                <div class="col-md-12">
-                                    <label class="form-label small fw-bold">Email Address</label>
-                                    <input type="email" class="form-control" value="<?php echo $student['email']; ?>">
-                                </div>
-                                <div class="col-md-12">
-                                    <label class="form-label small fw-bold">Country</label>
-                                    <select class="form-select">
-                                        <option selected>United Kingdom</option>
-                                        <option>United States</option>
-                                        <option>Canada</option>
-                                    </select>
-                                </div>
-                                <div class="col-12 mt-4">
-                                    <button class="btn btn-success fw-bold">Save Changes</button>
-                                </div>
-                            </div>
-                        </form>
-                    </div>
+                    <?php endif; ?>
 
                 </div>
             </div>

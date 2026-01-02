@@ -151,11 +151,10 @@ $sections = [
 
     <div class="sidebar">
         <a href="index.php" class="sidebar-brand"><i class="fas fa-h-square me-2"></i>Hikmah Admin</a>
-        <a href="admin-dashboard.php"><i class="fas fa-th-large me-2"></i> Dashboard</a>
+        <!-- <a href="admin-dashboard.php"><i class="fas fa-th-large me-2"></i> Dashboard</a> -->
         <a href="admin-courses.php" class="active"><i class="fas fa-book me-2"></i> Courses</a>
         <a href="admin-students.php"><i class="fas fa-users me-2"></i> Students</a>
-        <a href="admin-orders.php"><i class="fas fa-shopping-cart me-2"></i> Orders</a>
-        <a href="admin-logout.php" class="mt-5 text-danger"><i class="fas fa-sign-out-alt me-2"></i> Logout</a>
+        <a href="logout.php" class="mt-5 text-danger"><i class="fas fa-sign-out-alt me-2"></i> Logout</a>
     </div>
 
     <div class="main-content">
